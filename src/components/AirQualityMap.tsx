@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import { Bookmark, Crosshair, X } from "lucide-react";
 import { motion } from "motion/react";
-import { useTheme } from "next-themes";
 import { DEMO_PRESETS } from "@/lib/demoSnapshots";
 import type { PresetKey } from "@/lib/schemas";
 
@@ -28,8 +27,7 @@ interface AirQualityMapProps {
   onRemoveWatchlistPin: (id: string) => void;
 }
 
-const CARTO_VOYAGER = "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
-const CARTO_DARK = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png";
+const OSM_TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 function getPinColor(aqi: number): string {
   if (aqi <= 50) return "#15803d";
@@ -71,12 +69,8 @@ export default function AirQualityMap({
 }: AirQualityMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const onMapClickRef = useRef(onMapClick);
-
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme !== "light";
 
   useEffect(() => {
     onMapClickRef.current = onMapClick;
@@ -92,10 +86,8 @@ export default function AirQualityMap({
       zoomControl: true,
     });
 
-    const tileLayer = L.tileLayer(isDark ? CARTO_DARK : CARTO_VOYAGER, {
-      attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
-      subdomains: "abcd",
+    L.tileLayer(OSM_TILES, {
+      attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
     }).addTo(map);
 
@@ -111,23 +103,15 @@ export default function AirQualityMap({
     });
 
     mapRef.current = map;
-    tileLayerRef.current = tileLayer;
     markerRef.current = marker;
 
     return () => {
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
       markerRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // Swap tile layer cleanly when theme toggles without destroying map
-  useEffect(() => {
-    if (!tileLayerRef.current) return;
-    tileLayerRef.current.setUrl(isDark ? CARTO_DARK : CARTO_VOYAGER);
-  }, [isDark]);
 
   useEffect(() => {
     const map = mapRef.current;
