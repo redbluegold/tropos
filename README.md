@@ -27,7 +27,7 @@ Air pollution causes millions of premature deaths annually, yet raw AQI numbers 
   - Obsidian dark theme (`#090C10` / `#11161E`) and warm alabaster light theme (`#F6F6F2`) synced across UI, Leaflet basemap tiles (`CARTO Dark Matter` ↔ `CARTO Voyager`), Recharts, and the 3D anatomical stage.
   - Spring-animated workspace tabs (`motion`), rolling `tabular-nums` counters, and a live HTML5 `<canvas>` wind-haze particle backdrop driven by `wind_speed_10m`, `wind_direction_10m`, and `pm2_5`.
 - **Interactive Click-Anywhere Map, Watchlist & Air Card Export:**
-  - Vanilla `leaflet` map with custom pulsing AQI `divIcon` pins, one-click presets (**`Taloja MIDC, Navi Mumbai`**, `New Delhi`, `London`, `Tokyo`, `Los Angeles`, `Simulated Severe Spike`), `localStorage` pinned watchlist bookmarks, custom AQI Alert Threshold banner, and 1-click **1200×630 PNG Air Card** download.
+  - Vanilla `leaflet` map with OpenStreetMap tiles, custom pulsing AQI `divIcon` pins, live **OpenAQ v3 ground-monitoring station layer** (`/api/ground-sensors` with 30-day rolling baseline & anomaly %), one-click presets (**`Taloja MIDC, Navi Mumbai`**, `New Delhi`, `London`, `Tokyo`, `Los Angeles`, `Simulated Severe Spike`), `localStorage` pinned watchlist bookmarks, custom AQI Alert Threshold banner, and 1-click **1200×630 PNG Air Card** download.
 - **Tab 5 — Air Duel (Side-by-Side Comparison):**
   - Compare any pinned location against presets or searched cities with animated AQI/PM2.5/NO₂/O₃/Wind bars and **Annual Lung Impact Delta** (equivalent cigarettes/year).
 - **Tab 1 — Local Context & Dual Action Hub (`/api/location-context` & `/api/analyze`):**
@@ -36,7 +36,7 @@ Air pollution causes millions of premature deaths annually, yet raw AQI numbers 
 - **Tab 2 — 48-Hour Forecast & Atmospheric Dispersion:**
   - Interactive Recharts timeline toggling between `US AQI`, `PM2.5`, and `NO₂ & O₃` with safety reference lines, Best 3-Hour Outdoor Window, Peak Pollution Warning, and Wind Dispersion Insight.
 - **Tab 3 — 3D Cumulative Body-Impact Simulator:**
-  - Interactive 360°-rotatable **Three.js WebGL Anatomical Viewer** (`InteractiveBody3D.tsx`) loading real NIH HuBMAP Human Reference Atlas `.glb` meshes (`VH_M_Lung.glb`, `VH_M_Heart.glb`, CC BY 4.0) with a custom `onBeforeCompile` 3D world-space anthracosis ("rot") shader, swirling PM2.5 particle stream with N95/HEPA filtration shield, `Watch Progression` time-lapse player (`Day 1 → 5 Years`), and synchronized escalating clinical organ cards.
+  - Interactive 360°-rotatable **Three.js WebGL Anatomical Viewer** (`InteractiveBody3D.tsx`) loading real NIH HuBMAP Human Reference Atlas `.glb` meshes (`VH_M_Body.glb`, `VH_M_Blood_Vasculature.glb`, `VH_M_Lung.glb`, `VH_M_Heart.glb`, CC BY 4.0) with a custom `onBeforeCompile` 3D world-space anthracosis ("rot") shader, arterial vascular stress animation, swirling PM2.5 particle stream with N95/HEPA filtration shield, `Watch Progression` time-lapse player (`Day 1 → 5 Years`), and synchronized escalating clinical organ cards.
   - *3D Anatomy: NIH HuBMAP Human Reference Atlas (CC BY 4.0).*
 - **Tab 4 — What-If & Sustainability Simulator:**
   - Single-outing PM2.5 dose planner + traffic/wind/mask sliders calculating projected PM2.5, lung dose cut, and daily CO₂ avoided.

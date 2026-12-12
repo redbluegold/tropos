@@ -28,8 +28,8 @@ const ORGAN_CAMERA_TARGETS: Record<
   OrganId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  brain_focus: { pos: [0.3, 1.12, 1.55], target: [0, 0.96, 0.02] },
-  eyes_sinuses: { pos: [0.2, 0.96, 1.45], target: [0, 0.86, 0.12] },
+  brain_focus: { pos: [0.3, 1.1, 1.55], target: [0, 0.96, 0.02] },
+  eyes_sinuses: { pos: [0.2, 0.95, 1.45], target: [0, 0.85, 0.12] },
   upper_airways: { pos: [0.28, 0.62, 1.55], target: [0, 0.52, 0.03] },
   deep_lungs: { pos: [0.24, 0.28, 1.68], target: [0, 0.24, 0.02] },
   heart_bloodstream: { pos: [-0.22, 0.24, 1.48], target: [0.06, 0.18, 0.08] },
@@ -39,11 +39,11 @@ const PRESET_VIEWS: Record<
   CameraPreset,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  front: { pos: [0, 0.34, 1.98], target: [0, 0.28, 0] },
-  side: { pos: [1.95, 0.34, 0.28], target: [0, 0.28, 0] },
+  front: { pos: [0, 0.34, 2.02], target: [0, 0.28, 0] },
+  side: { pos: [1.98, 0.34, 0.28], target: [0, 0.28, 0] },
   lungs: { pos: [0.2, 0.26, 1.48], target: [0, 0.24, 0.02] },
   heart: { pos: [-0.2, 0.22, 1.38], target: [0.06, 0.18, 0.08] },
-  reset: { pos: [0.28, 0.34, 1.95], target: [0, 0.28, 0] },
+  reset: { pos: [0.28, 0.34, 1.98], target: [0, 0.28, 0] },
 };
 
 function daysToScrub(days: number): number {
@@ -180,9 +180,16 @@ export default function InteractiveBody3D({
   const { resolvedTheme } = useTheme();
   const isDarkTheme = resolvedTheme !== "light";
   const [webglSupported] = useState<boolean>(() => checkWebGLAvailable());
-  const [modelsLoaded, setModelsLoaded] = useState<{ lung: boolean; heart: boolean }>({
+  const [modelsLoaded, setModelsLoaded] = useState<{
+    lung: boolean;
+    heart: boolean;
+    body: boolean;
+    vasculature: boolean;
+  }>({
     lung: false,
     heart: false,
+    body: false,
+    vasculature: false,
   });
   const [showGlassBody, setShowGlassBody] = useState<boolean>(true);
   const [hasInteracted, setHasInteracted] = useState<boolean>(false);
@@ -248,6 +255,7 @@ export default function InteractiveBody3D({
     rotUniforms: { uRot: { value: number }; uTime: { value: number } };
     lungMat: THREE.MeshPhysicalMaterial;
     heartMat: THREE.MeshPhysicalMaterial;
+    vascularMat: THREE.MeshPhysicalMaterial;
     airwayMat: THREE.MeshPhysicalMaterial;
     anchorGroups: Map<OrganId, { group: THREE.Group; mat: THREE.MeshBasicMaterial }>;
     desiredCamPos: THREE.Vector3 | null;
@@ -288,6 +296,7 @@ export default function InteractiveBody3D({
     h.lungMat.clearcoat = Math.max(0.05, 0.48 - lungRot * 0.42);
     h.airwayMat.color.lerpColors(new THREE.Color(0xfda4af), new THREE.Color(0x991b1b), airwayRot);
     h.airwayMat.emissiveIntensity = (selectedOrgan === "upper_airways" ? 0.45 : 0.14) + airwayRot * 0.25;
+    h.vascularMat.color.lerpColors(new THREE.Color(0x9f1239), new THREE.Color(0xdc2626), heartRot);
 
     const rotByOrgan: Record<OrganId, number> = {
       deep_lungs: lungRot,
@@ -306,7 +315,7 @@ export default function InteractiveBody3D({
         Math.min(1, r * 1.25)
       );
       mat.color.copy(col);
-      mat.opacity = isSel ? 0.98 : 0.68;
+      mat.opacity = isSel ? 0.98 : 0.72;
       group.scale.setScalar(isSel ? 1.32 : 1.0);
     });
   }, [
@@ -352,7 +361,7 @@ export default function InteractiveBody3D({
     scene.fog = new THREE.FogExp2(0x0e1116, 0.055);
 
     const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 30);
-    camera.position.set(0.28, 0.34, 1.95);
+    camera.position.set(0.28, 0.34, 1.98);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(width, height);
@@ -409,66 +418,22 @@ export default function InteractiveBody3D({
     floorRing.position.y = -0.52;
     scene.add(floorRing);
 
-    // 1. Sleek Translucent Thoracic & Cranial Scan Contour (No Cartoon Spheres)
+    // 1. NIH HuBMAP Glass Body Shell Group (VH_M_Body.glb)
     const glassGroup = new THREE.Group();
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x93c5fd,
       transparent: true,
-      opacity: 0.09,
-      roughness: 0.18,
+      opacity: 0.14,
+      roughness: 0.16,
       metalness: 0.05,
       transmission: 0.35,
-      clearcoat: 0.7,
+      clearcoat: 0.8,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
-
-    const torsoPoints = [
-      new THREE.Vector2(0.01, -0.45),
-      new THREE.Vector2(0.34, -0.42),
-      new THREE.Vector2(0.33, -0.1),
-      new THREE.Vector2(0.43, 0.24),
-      new THREE.Vector2(0.5, 0.52),
-      new THREE.Vector2(0.16, 0.64),
-      new THREE.Vector2(0.11, 0.76),
-    ];
-    const torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(torsoPoints, 40), glassMat);
-    torsoMesh.scale.set(1.0, 1.0, 0.66);
-    glassGroup.add(torsoMesh);
-
-    // Wireframe ribcage arcs & cranial scan contour rings
-    const wireMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.18,
-    });
-    for (let r = 0; r < 6; r++) {
-      const y = 0.46 - r * 0.09;
-      const rad = 0.36 - Math.abs(r - 2.5) * 0.024;
-      const ribPts = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(-rad * 0.78, y, -0.1),
-        new THREE.Vector3(-rad, y - 0.02, 0.05),
-        new THREE.Vector3(0, y - 0.035, 0.22),
-        new THREE.Vector3(rad, y - 0.02, 0.05),
-        new THREE.Vector3(rad * 0.78, y, -0.1),
-      ]).getPoints(32);
-      glassGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ribPts), wireMat));
-    }
-
-    // Subtle contoured cranial wireframe rings (sagittal & axial scan lines)
-    for (const tilt of [0, Math.PI / 2]) {
-      const headPts: THREE.Vector3[] = [];
-      for (let i = 0; i <= 48; i++) {
-        const a = (i / 48) * Math.PI * 2;
-        const x = Math.cos(a) * 0.17;
-        const y = 0.96 + Math.sin(a) * 0.21;
-        headPts.push(new THREE.Vector3(x * Math.cos(tilt), y, x * Math.sin(tilt) + 0.02));
-      }
-      glassGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(headPts), wireMat));
-    }
     scene.add(glassGroup);
 
-    // 2. Minimal 3D HUD Anchor Rings for Cranial, Sinus & Upper Airway Zones
+    // 2. Minimal 3D HUD Anchor Rings for Cranial & Sinus Zones
     const anchorGroups = new Map<OrganId, { group: THREE.Group; mat: THREE.MeshBasicMaterial }>();
     const createAnchorRing = (id: OrganId, pos: [number, number, number]) => {
       const mat = new THREE.MeshBasicMaterial({
@@ -479,8 +444,8 @@ export default function InteractiveBody3D({
       });
       const group = new THREE.Group();
       group.position.set(...pos);
-      const outer = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.004, 10, 32), mat);
-      const inner = new THREE.Mesh(new THREE.CircleGeometry(0.014, 20), mat);
+      const outer = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.004, 10, 32), mat);
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(0.013, 20), mat);
       group.add(outer, inner);
       group.traverse((c) => {
         c.userData.organId = id;
@@ -489,11 +454,10 @@ export default function InteractiveBody3D({
       anchorGroups.set(id, { group, mat });
     };
 
-    createAnchorRing("brain_focus", [0, 0.98, 0.02]);
-    createAnchorRing("eyes_sinuses", [0, 0.87, 0.16]);
-    createAnchorRing("upper_airways", [0, 0.56, 0.08]);
+    createAnchorRing("brain_focus", [0, 0.96, 0.02]);
+    createAnchorRing("eyes_sinuses", [0, 0.85, 0.14]);
 
-    // 3. Real NIH HuBMAP Lung (+Trachea/Bronchi) & Heart Meshes + Rot Shader
+    // 3. Organ Materials
     const rotUniforms = {
       uRot: { value: lungRot },
       uTime: { value: 0 },
@@ -512,98 +476,127 @@ export default function InteractiveBody3D({
       emissive: new THREE.Color(0x7f1d1d),
       emissiveIntensity: 0.25,
     });
+    const vascularMat = new THREE.MeshPhysicalMaterial({
+      color: 0x9f1239,
+      roughness: 0.34,
+      clearcoat: 0.4,
+      emissive: new THREE.Color(0x4c0519),
+      emissiveIntensity: 0.22,
+    });
 
     const lungsGroup = new THREE.Group();
     const heartGroup = new THREE.Group();
+    const vascularGroup = new THREE.Group();
     scene.add(lungsGroup);
     scene.add(heartGroup);
+    scene.add(vascularGroup);
+
+    // Shared NIH VH_M_* coordinate-system transform anchored by VH_M_Lung.glb
+    let sharedTransform: { scale: number; offset: THREE.Vector3 } | null = null;
+    const pendingModels: Array<{ model: THREE.Object3D; targetGroup: THREE.Group }> = [];
+
+    const applySharedTransform = (model: THREE.Object3D, t: { scale: number; offset: THREE.Vector3 }) => {
+      model.scale.setScalar(t.scale);
+      model.position.copy(t.offset);
+    };
 
     const loader = new GLTFLoader();
     let disposed = false;
 
-    loader.load(
-      "/models/VH_M_Lung.glb",
-      (gltf) => {
-        if (disposed) return;
-        const model = gltf.scene;
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
+    // Load NIH Lung + Trachea + Bronchi (Anchor coordinate system)
+    loader.load("/models/VH_M_Lung.glb", (gltf) => {
+      if (disposed) return;
+      const model = gltf.scene;
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
 
-        const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 1.02 / maxDim;
-        model.scale.setScalar(scale);
-        model.position.set(-center.x * scale, -center.y * scale + 0.25, -center.z * scale);
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const scale = 1.02 / maxDim;
+      const offset = new THREE.Vector3(-center.x * scale, -center.y * scale + 0.25, -center.z * scale);
+      sharedTransform = { scale, offset };
 
-        model.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            const lowerName = (child.name || "").toLowerCase();
-            if (lowerName.includes("trachea") || lowerName.includes("bronch") || lowerName.includes("larynx")) {
-              child.material = airwayMat;
-              child.userData.organId = "upper_airways";
-            } else {
-              child.material = lungMat;
-              child.userData.organId = "deep_lungs";
-            }
+      applySharedTransform(model, sharedTransform);
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          const lowerName = (child.name || "").toLowerCase();
+          if (lowerName.includes("trachea") || lowerName.includes("bronch") || lowerName.includes("larynx")) {
+            child.material = airwayMat;
+            child.userData.organId = "upper_airways";
+          } else {
+            child.material = lungMat;
+            child.userData.organId = "deep_lungs";
           }
-        });
+        }
+      });
+      lungsGroup.add(model);
 
-        lungsGroup.add(model);
-        setModelsLoaded((prev) => ({ ...prev, lung: true }));
-      },
-      undefined,
-      () => {
-        if (disposed) return;
-        const lobeGeo = new THREE.SphereGeometry(0.18, 28, 24);
-        const l = new THREE.Mesh(lobeGeo, lungMat);
-        l.position.set(0.17, 0.24, 0);
-        l.scale.set(0.85, 1.4, 0.75);
-        const r = new THREE.Mesh(lobeGeo, lungMat);
-        r.position.set(-0.17, 0.24, 0);
-        r.scale.set(0.92, 1.45, 0.75);
-        l.userData.organId = "deep_lungs";
-        r.userData.organId = "deep_lungs";
-        lungsGroup.add(l, r);
+      // Align any earlier-loaded VH_M_* models to the exact same anatomical space
+      for (const item of pendingModels) {
+        applySharedTransform(item.model, sharedTransform);
+        item.targetGroup.add(item.model);
       }
-    );
+      pendingModels.length = 0;
+      setModelsLoaded((prev) => ({ ...prev, lung: true }));
+    });
 
-    loader.load(
-      "/models/VH_M_Heart.glb",
-      (gltf) => {
-        if (disposed) return;
-        const model = gltf.scene;
-        const box = new THREE.Box3().setFromObject(model);
-        const size = new THREE.Vector3();
-        const center = new THREE.Vector3();
-        box.getSize(size);
-        box.getCenter(center);
-
-        const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 0.36 / maxDim;
-        model.scale.setScalar(scale);
-        model.position.set(-center.x * scale + 0.06, -center.y * scale + 0.18, -center.z * scale + 0.08);
-
-        model.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            child.material = heartMat;
-            child.userData.organId = "heart_bloodstream";
-          }
-        });
-
+    // Load NIH Heart
+    loader.load("/models/VH_M_Heart.glb", (gltf) => {
+      if (disposed) return;
+      const model = gltf.scene;
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.material = heartMat;
+          child.userData.organId = "heart_bloodstream";
+        }
+      });
+      if (sharedTransform) {
+        applySharedTransform(model, sharedTransform);
         heartGroup.add(model);
-        setModelsLoaded((prev) => ({ ...prev, heart: true }));
-      },
-      undefined,
-      () => {
-        if (disposed) return;
-        const fallbackHeart = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 24), heartMat);
-        fallbackHeart.position.set(0.06, 0.18, 0.08);
-        fallbackHeart.userData.organId = "heart_bloodstream";
-        heartGroup.add(fallbackHeart);
+      } else {
+        pendingModels.push({ model, targetGroup: heartGroup });
       }
-    );
+      setModelsLoaded((prev) => ({ ...prev, heart: true }));
+    });
+
+    // Load NIH Translucent Body Shell (VH_M_Body.glb)
+    loader.load("/models/VH_M_Body.glb", (gltf) => {
+      if (disposed) return;
+      const model = gltf.scene;
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.material = glassMat;
+        }
+      });
+      if (sharedTransform) {
+        applySharedTransform(model, sharedTransform);
+        glassGroup.add(model);
+      } else {
+        pendingModels.push({ model, targetGroup: glassGroup });
+      }
+      setModelsLoaded((prev) => ({ ...prev, body: true }));
+    });
+
+    // Load NIH Blood Vasculature (VH_M_Blood_Vasculature.glb)
+    loader.load("/models/VH_M_Blood_Vasculature.glb", (gltf) => {
+      if (disposed) return;
+      const model = gltf.scene;
+      model.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.material = vascularMat;
+          child.userData.organId = "heart_bloodstream";
+        }
+      });
+      if (sharedTransform) {
+        applySharedTransform(model, sharedTransform);
+        vascularGroup.add(model);
+      } else {
+        pendingModels.push({ model, targetGroup: vascularGroup });
+      }
+      setModelsLoaded((prev) => ({ ...prev, vasculature: true }));
+    });
 
     // 4. N95 / HEPA Filtration Shield at Airway Intake
     const shieldMat = new THREE.MeshPhysicalMaterial({
@@ -652,6 +645,7 @@ export default function InteractiveBody3D({
       rotUniforms,
       lungMat,
       heartMat,
+      vascularMat,
       airwayMat,
       anchorGroups,
       desiredCamPos: null,
@@ -687,7 +681,7 @@ export default function InteractiveBody3D({
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
       const anchorObjs = Array.from(anchorGroups.values()).map((a) => a.group);
-      const hits = raycaster.intersectObjects([lungsGroup, heartGroup, ...anchorObjs], true);
+      const hits = raycaster.intersectObjects([lungsGroup, heartGroup, vascularGroup, ...anchorObjs], true);
       if (hits.length > 0) {
         const hitId = hits[0].object.userData.organId as OrganId | undefined;
         if (hitId) {
@@ -733,7 +727,6 @@ export default function InteractiveBody3D({
         if (camera.position.distanceTo(handle.desiredCamPos) < 0.02) handle.desiredCamPos = null;
       }
 
-      // Billboard HUD anchor rings gently toward camera
       anchorGroups.forEach(({ group }) => {
         group.quaternion.copy(camera.quaternion);
       });
@@ -755,6 +748,7 @@ export default function InteractiveBody3D({
         (st.selectedOrgan === "heart_bloodstream" ? 0.55 : 0.22) +
         beatPulse * 3.5 +
         st.heartRot * 0.45;
+      vascularMat.emissiveIntensity = 0.18 + beatPulse * 2.2 + st.heartRot * 0.55;
 
       const posAttr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
       const activeRatio = Math.min(1, Math.max(0.14, st.pm25UgM3 / 110));
@@ -807,7 +801,7 @@ export default function InteractiveBody3D({
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
 
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
           obj.geometry.dispose();
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (const mat of mats) {
@@ -938,7 +932,9 @@ export default function InteractiveBody3D({
           </div>
           <span className="rounded bg-[#0E1116]/80 px-2 py-0.5 text-[9px] text-slate-400">
             3D Anatomy: NIH HuBMAP HRA (CC BY 4.0)
-            {modelsLoaded.lung && modelsLoaded.heart ? "" : " · Loading..."}
+            {modelsLoaded.lung && modelsLoaded.heart && modelsLoaded.body && modelsLoaded.vasculature
+              ? ""
+              : " · Loading..."}
           </span>
         </div>
       </div>
