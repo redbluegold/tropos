@@ -28,25 +28,24 @@ const ORGAN_CAMERA_TARGETS: Record<
   OrganId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  brain_focus: { pos: [0.42, 1.28, 1.75], target: [0, 1.02, 0] },
-  eyes_sinuses: { pos: [0.22, 1.04, 1.65], target: [0, 0.9, 0.12] },
-  upper_airways: { pos: [0.38, 0.72, 1.85], target: [0, 0.56, 0.05] },
-  deep_lungs: { pos: [0.32, 0.3, 1.9], target: [0, 0.22, 0.02] },
-  heart_bloodstream: { pos: [-0.28, 0.28, 1.7], target: [0.08, 0.16, 0.1] },
+  brain_focus: { pos: [0.3, 1.12, 1.55], target: [0, 0.96, 0.02] },
+  eyes_sinuses: { pos: [0.2, 0.96, 1.45], target: [0, 0.86, 0.12] },
+  upper_airways: { pos: [0.28, 0.62, 1.55], target: [0, 0.52, 0.03] },
+  deep_lungs: { pos: [0.24, 0.28, 1.68], target: [0, 0.24, 0.02] },
+  heart_bloodstream: { pos: [-0.22, 0.24, 1.48], target: [0.06, 0.18, 0.08] },
 };
 
 const PRESET_VIEWS: Record<
   CameraPreset,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  front: { pos: [0, 0.44, 3.15], target: [0, 0.36, 0] },
-  side: { pos: [3.05, 0.46, 0.42], target: [0, 0.36, 0] },
-  lungs: { pos: [0.25, 0.28, 1.65], target: [0, 0.22, 0.02] },
-  heart: { pos: [-0.24, 0.26, 1.55], target: [0.08, 0.16, 0.1] },
-  reset: { pos: [0.5, 0.5, 3.1], target: [0, 0.36, 0] },
+  front: { pos: [0, 0.34, 1.98], target: [0, 0.28, 0] },
+  side: { pos: [1.95, 0.34, 0.28], target: [0, 0.28, 0] },
+  lungs: { pos: [0.2, 0.26, 1.48], target: [0, 0.24, 0.02] },
+  heart: { pos: [-0.2, 0.22, 1.38], target: [0.06, 0.18, 0.08] },
+  reset: { pos: [0.28, 0.34, 1.95], target: [0, 0.28, 0] },
 };
 
-// Logarithmic mapping so Day 1 -> 1 Month -> 1 Year -> 5 Years scrubs smoothly
 function daysToScrub(days: number): number {
   const clamped = Math.min(1825, Math.max(1, days));
   return Math.log(clamped) / Math.log(1825);
@@ -60,10 +59,10 @@ function scrubToDays(scrub: number): number {
 function createLungRotMaterial(uniforms: { uRot: { value: number }; uTime: { value: number } }) {
   const mat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(0xd97c80),
-    roughness: 0.38,
+    roughness: 0.36,
     metalness: 0.02,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.3,
+    clearcoat: 0.48,
+    clearcoatRoughness: 0.28,
     emissive: new THREE.Color(0x220406),
     emissiveIntensity: 0.12,
   });
@@ -138,7 +137,6 @@ function createLungRotMaterial(uniforms: { uRot: { value: number }; uTime: { val
         baseCol = mix(baseCol, bruisedMaroon, smoothstep(0.38, 0.68, spread));
         baseCol = mix(baseCol, carbonAnthracosis, smoothstep(0.55, 0.88, spread));
 
-        // Inflamed vascular webbing during early-to-mid progression
         float veinPulse = 0.5 + 0.5 * sin(uTime * 2.5);
         baseCol = mix(baseCol, vec3(0.75, 0.22, 0.12), veins * smoothstep(0.15, 0.65, uRot) * (1.0 - smoothstep(0.65, 0.95, uRot)) * (0.45 + 0.25 * veinPulse));
 
@@ -199,7 +197,6 @@ export default function InteractiveBody3D({
 
   const scrubValue = daysToScrub(elapsedDays);
 
-  // Timelapse animation timer (Day 1 -> 5 Years)
   useEffect(() => {
     if (!isPlaying) return;
     let lastTs = performance.now();
@@ -209,7 +206,7 @@ export default function InteractiveBody3D({
     const tick = (now: number) => {
       const dt = Math.min(0.1, (now - lastTs) / 1000);
       lastTs = now;
-      currentScrub += dt * 0.1; // ~10s full sweep
+      currentScrub += dt * 0.1;
       if (currentScrub >= 1) {
         onElapsedDaysRef.current(1825);
         setIsPlaying(false);
@@ -251,9 +248,8 @@ export default function InteractiveBody3D({
     rotUniforms: { uRot: { value: number }; uTime: { value: number } };
     lungMat: THREE.MeshPhysicalMaterial;
     heartMat: THREE.MeshPhysicalMaterial;
-    brainMat: THREE.MeshPhysicalMaterial;
     airwayMat: THREE.MeshPhysicalMaterial;
-    sinusMat: THREE.MeshPhysicalMaterial;
+    anchorGroups: Map<OrganId, { group: THREE.Group; mat: THREE.MeshBasicMaterial }>;
     desiredCamPos: THREE.Vector3 | null;
     desiredTarget: THREE.Vector3 | null;
     liveState: {
@@ -270,7 +266,6 @@ export default function InteractiveBody3D({
     };
   } | null>(null);
 
-  // Sync live metrics into Three.js uniforms & materials
   useEffect(() => {
     const h = sceneHandlesRef.current;
     if (!h) return;
@@ -290,18 +285,30 @@ export default function InteractiveBody3D({
 
     h.glassGroup.visible = showGlassBody;
     h.shieldMesh.visible = h.liveState.isFiltered;
-    h.lungMat.clearcoat = Math.max(0.05, 0.45 - lungRot * 0.4);
-
-    // Update airway inflammation & brain neuro-inflammation colors
+    h.lungMat.clearcoat = Math.max(0.05, 0.48 - lungRot * 0.42);
     h.airwayMat.color.lerpColors(new THREE.Color(0xfda4af), new THREE.Color(0x991b1b), airwayRot);
     h.airwayMat.emissiveIntensity = (selectedOrgan === "upper_airways" ? 0.45 : 0.14) + airwayRot * 0.25;
 
-    h.sinusMat.color.lerpColors(new THREE.Color(0xfca5a5), new THREE.Color(0xb91c1c), sinusRot);
-    h.sinusMat.emissiveIntensity = (selectedOrgan === "eyes_sinuses" ? 0.48 : 0.15) + sinusRot * 0.3;
+    const rotByOrgan: Record<OrganId, number> = {
+      deep_lungs: lungRot,
+      heart_bloodstream: heartRot,
+      upper_airways: airwayRot,
+      eyes_sinuses: sinusRot,
+      brain_focus: brainRot,
+    };
 
-    h.brainMat.color.lerpColors(new THREE.Color(0xeab6b0), new THREE.Color(0xb45340), brainRot);
-    h.brainMat.emissive.setHex(brainRot > 0.45 ? 0x991b1b : 0x220808);
-    h.brainMat.emissiveIntensity = (selectedOrgan === "brain_focus" ? 0.45 : 0.12) + brainRot * 0.35;
+    h.anchorGroups.forEach(({ group, mat }, id) => {
+      const isSel = id === selectedOrgan;
+      const r = rotByOrgan[id];
+      const col = new THREE.Color().lerpColors(
+        new THREE.Color(0x38bdf8),
+        new THREE.Color(r > 0.65 ? 0xef4444 : 0xf59e0b),
+        Math.min(1, r * 1.25)
+      );
+      mat.color.copy(col);
+      mat.opacity = isSel ? 0.98 : 0.68;
+      group.scale.setScalar(isSel ? 1.32 : 1.0);
+    });
   }, [
     lungRot,
     heartRot,
@@ -321,9 +328,7 @@ export default function InteractiveBody3D({
     if (!h) return;
     const preset = ORGAN_CAMERA_TARGETS[selectedOrgan];
     h.desiredTarget = new THREE.Vector3(...preset.target);
-    if (h.camera.position.distanceTo(h.controls.target) > 4.2) {
-      h.desiredCamPos = new THREE.Vector3(...preset.pos);
-    }
+    h.desiredCamPos = new THREE.Vector3(...preset.pos);
   }, [selectedOrgan]);
 
   const applyCameraPreset = (preset: CameraPreset) => {
@@ -344,25 +349,25 @@ export default function InteractiveBody3D({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0e1116);
-    scene.fog = new THREE.FogExp2(0x0e1116, 0.06);
+    scene.fog = new THREE.FogExp2(0x0e1116, 0.055);
 
-    const camera = new THREE.PerspectiveCamera(38, width / height, 0.1, 30);
-    camera.position.set(0.5, 0.5, 3.1);
+    const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 30);
+    camera.position.set(0.28, 0.34, 1.95);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.22;
     container.appendChild(renderer.domElement);
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.set(0, 0.36, 0);
+    controls.target.set(0, 0.28, 0);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
     controls.enablePan = false;
-    controls.minDistance = 1.25;
-    controls.maxDistance = 5.4;
+    controls.minDistance = 0.95;
+    controls.maxDistance = 4.2;
     controls.minPolarAngle = Math.PI * 0.15;
     controls.maxPolarAngle = Math.PI * 0.85;
 
@@ -376,136 +381,130 @@ export default function InteractiveBody3D({
     controls.addEventListener("start", onControlStart);
 
     // 3-Point Medical Studio Lighting
-    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.2);
-    scene.add(hemiLight);
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.25));
 
-    const keyLight = new THREE.DirectionalLight(0xfff1f2, 2.3);
-    keyLight.position.set(2.8, 3.6, 3.2);
+    const keyLight = new THREE.DirectionalLight(0xfff1f2, 2.45);
+    keyLight.position.set(2.5, 3.2, 3.0);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.45);
-    rimLight.position.set(-3.0, 1.5, -2.5);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.55);
+    rimLight.position.set(-2.8, 1.6, -2.4);
     scene.add(rimLight);
 
-    const fillLight = new THREE.PointLight(0xfda4af, 0.85, 8);
-    fillLight.position.set(0, -0.4, 2.4);
+    const fillLight = new THREE.PointLight(0xfda4af, 0.9, 8);
+    fillLight.position.set(0, -0.35, 2.2);
     scene.add(fillLight);
 
     // Studio floor ring
     const floorRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.68, 0.71, 64),
+      new THREE.RingGeometry(0.62, 0.65, 64),
       new THREE.MeshBasicMaterial({
         color: 0x334155,
         side: THREE.DoubleSide,
         transparent: true,
-        opacity: 0.5,
+        opacity: 0.45,
       })
     );
     floorRing.rotation.x = -Math.PI / 2;
-    floorRing.position.y = -0.62;
+    floorRing.position.y = -0.52;
     scene.add(floorRing);
 
-    // 1. Translucent Glass Body Shell
+    // 1. Sleek Translucent Thoracic & Cranial Scan Contour (No Cartoon Spheres)
     const glassGroup = new THREE.Group();
     const glassMat = new THREE.MeshPhysicalMaterial({
       color: 0x93c5fd,
       transparent: true,
-      opacity: 0.14,
-      roughness: 0.15,
+      opacity: 0.09,
+      roughness: 0.18,
       metalness: 0.05,
-      transmission: 0.4,
-      clearcoat: 0.85,
+      transmission: 0.35,
+      clearcoat: 0.7,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
 
     const torsoPoints = [
-      new THREE.Vector2(0.01, -0.55),
-      new THREE.Vector2(0.35, -0.52),
-      new THREE.Vector2(0.33, -0.15),
-      new THREE.Vector2(0.43, 0.25),
-      new THREE.Vector2(0.51, 0.54),
-      new THREE.Vector2(0.18, 0.64),
-      new THREE.Vector2(0.13, 0.8),
+      new THREE.Vector2(0.01, -0.45),
+      new THREE.Vector2(0.34, -0.42),
+      new THREE.Vector2(0.33, -0.1),
+      new THREE.Vector2(0.43, 0.24),
+      new THREE.Vector2(0.5, 0.52),
+      new THREE.Vector2(0.16, 0.64),
+      new THREE.Vector2(0.11, 0.76),
     ];
     const torsoMesh = new THREE.Mesh(new THREE.LatheGeometry(torsoPoints, 40), glassMat);
-    torsoMesh.scale.set(1.0, 1.0, 0.68);
+    torsoMesh.scale.set(1.0, 1.0, 0.66);
     glassGroup.add(torsoMesh);
 
-    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 32, 32), glassMat);
-    headMesh.position.set(0, 1.04, 0.02);
-    headMesh.scale.set(0.86, 1.08, 0.94);
-    glassGroup.add(headMesh);
+    // Wireframe ribcage arcs & cranial scan contour rings
+    const wireMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.18,
+    });
+    for (let r = 0; r < 6; r++) {
+      const y = 0.46 - r * 0.09;
+      const rad = 0.36 - Math.abs(r - 2.5) * 0.024;
+      const ribPts = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-rad * 0.78, y, -0.1),
+        new THREE.Vector3(-rad, y - 0.02, 0.05),
+        new THREE.Vector3(0, y - 0.035, 0.22),
+        new THREE.Vector3(rad, y - 0.02, 0.05),
+        new THREE.Vector3(rad * 0.78, y, -0.1),
+      ]).getPoints(32);
+      glassGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(ribPts), wireMat));
+    }
+
+    // Subtle contoured cranial wireframe rings (sagittal & axial scan lines)
+    for (const tilt of [0, Math.PI / 2]) {
+      const headPts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 48; i++) {
+        const a = (i / 48) * Math.PI * 2;
+        const x = Math.cos(a) * 0.17;
+        const y = 0.96 + Math.sin(a) * 0.21;
+        headPts.push(new THREE.Vector3(x * Math.cos(tilt), y, x * Math.sin(tilt) + 0.02));
+      }
+      glassGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(headPts), wireMat));
+    }
     scene.add(glassGroup);
 
-    // 2. Sculpted Cranial Brain & Sinus/Upper Airway Assembly
-    const brainMat = new THREE.MeshPhysicalMaterial({
-      color: 0xeab6b0,
-      roughness: 0.48,
-      clearcoat: 0.35,
-      emissive: new THREE.Color(0x220808),
-      emissiveIntensity: 0.15,
-    });
-    const brainGroup = new THREE.Group();
-    const hemiGeo = new THREE.SphereGeometry(0.115, 28, 24);
-    const leftBrain = new THREE.Mesh(hemiGeo, brainMat);
-    leftBrain.position.set(-0.074, 1.09, 0.01);
-    leftBrain.scale.set(0.82, 0.95, 1.24);
-    const rightBrain = new THREE.Mesh(hemiGeo, brainMat);
-    rightBrain.position.set(0.074, 1.09, 0.01);
-    rightBrain.scale.set(0.82, 0.95, 1.24);
-    brainGroup.add(leftBrain, rightBrain);
-    brainGroup.traverse((c) => {
-      c.userData.organId = "brain_focus";
-    });
-    scene.add(brainGroup);
+    // 2. Minimal 3D HUD Anchor Rings for Cranial, Sinus & Upper Airway Zones
+    const anchorGroups = new Map<OrganId, { group: THREE.Group; mat: THREE.MeshBasicMaterial }>();
+    const createAnchorRing = (id: OrganId, pos: [number, number, number]) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+      });
+      const group = new THREE.Group();
+      group.position.set(...pos);
+      const outer = new THREE.Mesh(new THREE.TorusGeometry(0.038, 0.004, 10, 32), mat);
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(0.014, 20), mat);
+      group.add(outer, inner);
+      group.traverse((c) => {
+        c.userData.organId = id;
+      });
+      scene.add(group);
+      anchorGroups.set(id, { group, mat });
+    };
 
-    // Nasal / Sinus Cavities (clean anatomical mask, no cartoon eyeballs)
-    const sinusMat = new THREE.MeshPhysicalMaterial({
-      color: 0xfca5a5,
-      roughness: 0.35,
-      transparent: true,
-      opacity: 0.85,
-      emissive: new THREE.Color(0x4c0519),
-      emissiveIntensity: 0.18,
-    });
-    const sinusGroup = new THREE.Group();
-    const sinusCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.055, 0.98, 0.14),
-      new THREE.Vector3(0, 0.94, 0.17),
-      new THREE.Vector3(0.055, 0.98, 0.14),
-    ]);
-    sinusGroup.add(new THREE.Mesh(new THREE.TubeGeometry(sinusCurve, 16, 0.022, 10, false), sinusMat));
-    sinusGroup.traverse((c) => {
-      c.userData.organId = "eyes_sinuses";
-    });
-    scene.add(sinusGroup);
+    createAnchorRing("brain_focus", [0, 0.98, 0.02]);
+    createAnchorRing("eyes_sinuses", [0, 0.87, 0.16]);
+    createAnchorRing("upper_airways", [0, 0.56, 0.08]);
 
-    // Upper Airways Conduit (nasopharynx -> trachea)
-    const airwayMat = new THREE.MeshPhysicalMaterial({
-      color: 0xfda4af,
-      roughness: 0.35,
-      emissive: new THREE.Color(0x3f0e16),
-      emissiveIntensity: 0.15,
-    });
-    const airwayGroup = new THREE.Group();
-    const tracheaCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, 0.92, 0.14),
-      new THREE.Vector3(0, 0.76, 0.04),
-      new THREE.Vector3(0, 0.48, 0.01),
-    ]);
-    airwayGroup.add(new THREE.Mesh(new THREE.TubeGeometry(tracheaCurve, 20, 0.028, 14, false), airwayMat));
-    airwayGroup.traverse((c) => {
-      c.userData.organId = "upper_airways";
-    });
-    scene.add(airwayGroup);
-
-    // 3. Real NIH HuBMAP Lung & Heart Groups + Rot Shader Uniforms
+    // 3. Real NIH HuBMAP Lung (+Trachea/Bronchi) & Heart Meshes + Rot Shader
     const rotUniforms = {
       uRot: { value: lungRot },
       uTime: { value: 0 },
     };
     const lungMat = createLungRotMaterial(rotUniforms);
+    const airwayMat = new THREE.MeshPhysicalMaterial({
+      color: 0xfda4af,
+      roughness: 0.35,
+      emissive: new THREE.Color(0x3f0e16),
+      emissiveIntensity: 0.14,
+    });
     const heartMat = new THREE.MeshPhysicalMaterial({
       color: 0xc81e2b,
       roughness: 0.28,
@@ -522,7 +521,6 @@ export default function InteractiveBody3D({
     const loader = new GLTFLoader();
     let disposed = false;
 
-    // Load NIH HuBMAP Lung (.glb)
     loader.load(
       "/models/VH_M_Lung.glb",
       (gltf) => {
@@ -535,9 +533,9 @@ export default function InteractiveBody3D({
         box.getCenter(center);
 
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 0.96 / maxDim;
+        const scale = 1.02 / maxDim;
         model.scale.setScalar(scale);
-        model.position.set(-center.x * scale, -center.y * scale + 0.22, -center.z * scale);
+        model.position.set(-center.x * scale, -center.y * scale + 0.25, -center.z * scale);
 
         model.traverse((child) => {
           if (child instanceof THREE.Mesh) {
@@ -557,14 +555,13 @@ export default function InteractiveBody3D({
       },
       undefined,
       () => {
-        // Fallback procedural lobes if local .glb fails
         if (disposed) return;
         const lobeGeo = new THREE.SphereGeometry(0.18, 28, 24);
         const l = new THREE.Mesh(lobeGeo, lungMat);
-        l.position.set(0.17, 0.22, 0);
+        l.position.set(0.17, 0.24, 0);
         l.scale.set(0.85, 1.4, 0.75);
         const r = new THREE.Mesh(lobeGeo, lungMat);
-        r.position.set(-0.17, 0.22, 0);
+        r.position.set(-0.17, 0.24, 0);
         r.scale.set(0.92, 1.45, 0.75);
         l.userData.organId = "deep_lungs";
         r.userData.organId = "deep_lungs";
@@ -572,7 +569,6 @@ export default function InteractiveBody3D({
       }
     );
 
-    // Load NIH HuBMAP Heart (.glb)
     loader.load(
       "/models/VH_M_Heart.glb",
       (gltf) => {
@@ -585,10 +581,9 @@ export default function InteractiveBody3D({
         box.getCenter(center);
 
         const maxDim = Math.max(size.x, size.y, size.z) || 1;
-        const scale = 0.34 / maxDim;
+        const scale = 0.36 / maxDim;
         model.scale.setScalar(scale);
-        // Nestle in anatomical left cardiac notch (+x in front view)
-        model.position.set(-center.x * scale + 0.06, -center.y * scale + 0.16, -center.z * scale + 0.08);
+        model.position.set(-center.x * scale + 0.06, -center.y * scale + 0.18, -center.z * scale + 0.08);
 
         model.traverse((child) => {
           if (child instanceof THREE.Mesh) {
@@ -604,13 +599,13 @@ export default function InteractiveBody3D({
       () => {
         if (disposed) return;
         const fallbackHeart = new THREE.Mesh(new THREE.SphereGeometry(0.09, 24, 24), heartMat);
-        fallbackHeart.position.set(0.06, 0.16, 0.08);
+        fallbackHeart.position.set(0.06, 0.18, 0.08);
         fallbackHeart.userData.organId = "heart_bloodstream";
         heartGroup.add(fallbackHeart);
       }
     );
 
-    // 4. N95 / HEPA Filtration Shield at Airway Entrance
+    // 4. N95 / HEPA Filtration Shield at Airway Intake
     const shieldMat = new THREE.MeshPhysicalMaterial({
       color: 0x2dd4bf,
       transparent: true,
@@ -622,15 +617,15 @@ export default function InteractiveBody3D({
       depthWrite: false,
     });
     const shieldMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
+      new THREE.SphereGeometry(0.13, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.55),
       shieldMat
     );
-    shieldMesh.position.set(0, 0.9, 0.16);
+    shieldMesh.position.set(0, 0.85, 0.15);
     shieldMesh.rotation.x = Math.PI * 0.42;
     shieldMesh.visible = maskType === "n95_kn95" || maskType === "indoor_hepa";
     scene.add(shieldMesh);
 
-    // 5. Dense Swirling PM2.5 Soot & Ember Particle Stream
+    // 5. Dense Swirling PM2.5 Particle Stream
     const particleCount = 160;
     const positions = new Float32Array(particleCount * 3);
     const phases = new Float32Array(particleCount);
@@ -642,7 +637,7 @@ export default function InteractiveBody3D({
     particleGeo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     const particleMat = new THREE.PointsMaterial({
       color: 0xf59e0b,
-      size: 0.028,
+      size: 0.025,
       transparent: true,
       opacity: 0.88,
       depthWrite: false,
@@ -657,9 +652,8 @@ export default function InteractiveBody3D({
       rotUniforms,
       lungMat,
       heartMat,
-      brainMat,
       airwayMat,
-      sinusMat,
+      anchorGroups,
       desiredCamPos: null,
       desiredTarget: null,
       liveState: {
@@ -676,7 +670,6 @@ export default function InteractiveBody3D({
       },
     };
 
-    // Raycasting for direct 3D organ selection
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let downX = 0;
@@ -693,10 +686,8 @@ export default function InteractiveBody3D({
       pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
       pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(
-        [brainGroup, sinusGroup, airwayGroup, lungsGroup, heartGroup],
-        true
-      );
+      const anchorObjs = Array.from(anchorGroups.values()).map((a) => a.group);
+      const hits = raycaster.intersectObjects([lungsGroup, heartGroup, ...anchorObjs], true);
       if (hits.length > 0) {
         const hitId = hits[0].object.userData.organId as OrganId | undefined;
         if (hitId) {
@@ -730,7 +721,6 @@ export default function InteractiveBody3D({
       if (!handle) return;
       const st = handle.liveState;
 
-      // Smoothly interpolate rot shader uniform toward live rotLevel
       handle.rotUniforms.uRot.value += (st.lungRot - handle.rotUniforms.uRot.value) * 0.14;
       handle.rotUniforms.uTime.value = elapsed;
 
@@ -743,13 +733,16 @@ export default function InteractiveBody3D({
         if (camera.position.distanceTo(handle.desiredCamPos) < 0.02) handle.desiredCamPos = null;
       }
 
-      // Breathing expansion (shallower & faster as lungRot rises)
+      // Billboard HUD anchor rings gently toward camera
+      anchorGroups.forEach(({ group }) => {
+        group.quaternion.copy(camera.quaternion);
+      });
+
       const breathFreq = (st.respirationBpm / 60) * Math.PI * 2;
       const breathAmp = 0.042 - st.lungRot * 0.024;
       const breathScale = 1 + Math.sin(elapsed * breathFreq) * breathAmp;
       lungsGroup.scale.set(breathScale, 1 + (breathScale - 1) * 0.65, breathScale);
 
-      // Heartbeat pulse + stress glow
       const beatPhase = (elapsed * (st.heartBpm / 60)) % 1;
       const beatPulse =
         beatPhase < 0.18
@@ -763,7 +756,6 @@ export default function InteractiveBody3D({
         beatPulse * 3.5 +
         st.heartRot * 0.45;
 
-      // Animate inhaled PM2.5 particles (90% blocked by N95/HEPA)
       const posAttr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
       const activeRatio = Math.min(1, Math.max(0.14, st.pm25UgM3 / 110));
       const allowedFraction = st.isFiltered ? activeRatio * 0.1 : activeRatio;
@@ -779,19 +771,19 @@ export default function InteractiveBody3D({
         let z = 0;
         if (t < 0.28) {
           const k = t / 0.28;
-          x = Math.sin(i * 1.9 + elapsed * 2) * 0.045 * (1 - k);
-          y = 0.96 - k * 0.08;
-          z = 0.44 - k * 0.3;
+          x = Math.sin(i * 1.9 + elapsed * 2) * 0.04 * (1 - k);
+          y = 0.9 - k * 0.08;
+          z = 0.4 - k * 0.28;
         } else if (t < 0.62) {
           const k = (t - 0.28) / 0.34;
-          x = Math.sin(k * 10 + i) * 0.016;
-          y = 0.88 - k * 0.42;
-          z = 0.14 - k * 0.12;
+          x = Math.sin(k * 10 + i) * 0.015;
+          y = 0.82 - k * 0.38;
+          z = 0.12 - k * 0.1;
         } else {
           const k = (t - 0.62) / 0.38;
           const side = i % 2 === 0 ? 1 : -1;
           x = side * (0.04 + k * 0.2 + Math.sin(i) * 0.05);
-          y = 0.46 - k * 0.32 + Math.cos(i) * 0.04;
+          y = 0.44 - k * 0.28 + Math.cos(i) * 0.04;
           z = 0.02 + Math.sin(i * 2.1) * 0.06;
         }
         posAttr.setXYZ(i, x, y, z);
@@ -815,7 +807,7 @@ export default function InteractiveBody3D({
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
 
       scene.traverse((obj) => {
-        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points) {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.Points || obj instanceof THREE.Line) {
           obj.geometry.dispose();
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
           for (const mat of mats) {
@@ -850,9 +842,7 @@ export default function InteractiveBody3D({
         isDarkTheme ? "border-[#212936]" : "border-[#E4E4E0] shadow-sm"
       }`}
     >
-      {/* WebGL Canvas Container */}
       <div ref={mountRef} className="relative min-h-0 flex-1 w-full cursor-grab active:cursor-grabbing">
-        {/* Top-Left Telemetry HUD */}
         <div className="pointer-events-none absolute left-3 top-3 z-10 rounded-lg border border-white/10 bg-[#0E1116]/85 px-3 py-2 backdrop-blur-xs">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
             Simulated Exposure
@@ -862,7 +852,6 @@ export default function InteractiveBody3D({
           </p>
         </div>
 
-        {/* Top-Right View Controls */}
         <div className="absolute right-3 top-3 z-10 flex flex-col items-end gap-1.5">
           <div className="flex flex-wrap justify-end gap-1">
             {(
@@ -912,7 +901,6 @@ export default function InteractiveBody3D({
           )}
         </div>
 
-        {/* Bottom-Left Live Vitals HUD */}
         <div className="pointer-events-none absolute bottom-3 left-3 z-10 flex gap-3 rounded-lg border border-white/10 bg-[#0E1116]/85 px-3 py-2 backdrop-blur-xs">
           <div>
             <p className="text-[10px] uppercase tracking-wider text-slate-400">Lung Health</p>
@@ -936,7 +924,6 @@ export default function InteractiveBody3D({
           </div>
         </div>
 
-        {/* Bottom-Right Tissue Legend & NIH Credit */}
         <div className="pointer-events-none absolute bottom-3 right-3 z-10 flex flex-col items-end gap-1">
           <div className="hidden items-center gap-2 rounded-lg border border-white/10 bg-[#0E1116]/85 px-2.5 py-1 text-[10px] text-slate-300 sm:flex">
             <span className="inline-flex items-center gap-1">
@@ -950,12 +937,12 @@ export default function InteractiveBody3D({
             </span>
           </div>
           <span className="rounded bg-[#0E1116]/80 px-2 py-0.5 text-[9px] text-slate-400">
-            3D Anatomy: NIH HuBMAP HRA (CC BY 4.0){modelsLoaded.lung && modelsLoaded.heart ? "" : " · Loading..."}
+            3D Anatomy: NIH HuBMAP HRA (CC BY 4.0)
+            {modelsLoaded.lung && modelsLoaded.heart ? "" : " · Loading..."}
           </span>
         </div>
       </div>
 
-      {/* Bottom Time-Lapse Player Bar */}
       <div className="flex items-center gap-3 border-t border-white/10 bg-[#131720] px-3.5 py-2.5">
         <button
           type="button"
