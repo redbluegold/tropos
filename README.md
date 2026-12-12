@@ -36,7 +36,8 @@ Air pollution causes millions of premature deaths annually, yet raw AQI numbers 
 - **Tab 2 — 48-Hour Forecast & Atmospheric Dispersion:**
   - Interactive Recharts timeline toggling between `US AQI`, `PM2.5`, and `NO₂ & O₃` with safety reference lines, Best 3-Hour Outdoor Window, Peak Pollution Warning, and Wind Dispersion Insight.
 - **Tab 3 — 3D Cumulative Body-Impact Simulator:**
-  - Interactive 360°-rotatable **Three.js WebGL Anatomical Viewer** (`InteractiveBody3D.tsx`) with translucent glass torso, sculpted organs (`Eyes & Sinuses`, `Upper Airways`, `Deep Lungs / Alveoli`, `Heart & Bloodstream`, `Brain & Focus`), dynamic procedural tissue-damage textures, live inhaled PM2.5 particle stream with N95/HEPA filtration shield, `Watch Progression` time-lapse player (`Day 1 → 5 Years`), and bidirectional organ card sync.
+  - Interactive 360°-rotatable **Three.js WebGL Anatomical Viewer** (`InteractiveBody3D.tsx`) loading real NIH HuBMAP Human Reference Atlas `.glb` meshes (`VH_M_Lung.glb`, `VH_M_Heart.glb`, CC BY 4.0) with a custom `onBeforeCompile` 3D world-space anthracosis ("rot") shader, swirling PM2.5 particle stream with N95/HEPA filtration shield, `Watch Progression` time-lapse player (`Day 1 → 5 Years`), and synchronized escalating clinical organ cards.
+  - *3D Anatomy: NIH HuBMAP Human Reference Atlas (CC BY 4.0).*
 - **Tab 4 — What-If & Sustainability Simulator:**
   - Single-outing PM2.5 dose planner + traffic/wind/mask sliders calculating projected PM2.5, lung dose cut, and daily CO₂ avoided.
 
